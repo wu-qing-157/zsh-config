@@ -1,132 +1,138 @@
-# If you come from bash you might have to change your $PATH.
-export PATH=$HOME/bin:/usr/local/bin:$HOME/.cargo/bin:$PATH
+export ZSH="/Users/guyi/.oh-my-zsh"
+export PYENV_VIRTUALENV_DISABLE_PROMPT=1
+export EDITOR=vim
 
-# Path to your oh-my-zsh installation.
-export ZSH="/home/wu-qing-157/.oh-my-zsh"
-
-# Set name of the theme to load --- if set to "random", it will
-# load a random theme each time oh-my-zsh is loaded, in which case,
-# to know which specific one was loaded, run: echo $RANDOM_THEME
-# See https://github.com/ohmyzsh/ohmyzsh/wiki/Themes
 ZSH_THEME="powerlevel10k/powerlevel10k"
 
-# Set list of themes to pick from when loading at random
-# Setting this variable when ZSH_THEME=random will cause zsh to load
-# a theme from this variable instead of looking in ~/.oh-my-zsh/themes/
-# If set to an empty array, this variable will have no effect.
-# ZSH_THEME_RANDOM_CANDIDATES=( "robbyrussell" "agnoster" )
+setopt HIST_EXPIRE_DUPS_FIRST
+setopt HIST_IGNORE_ALL_DUPS
 
-# Uncomment the following line to use case-sensitive completion.
-# CASE_SENSITIVE="true"
+if type brew &>/dev/null; then
+	FPATH=$(brew --prefix)/share/zsh-completions:$FPATH
+	autoload -Uz compinit
+	compinit
+fi
 
-# Uncomment the following line to use hyphen-insensitive completion.
-# Case-sensitive completion must be off. _ and - will be interchangeable.
-# HYPHEN_INSENSITIVE="true"
+HOMEBREW_COMMAND_NOT_FOUND_HANDLER="$(brew --repository)/Library/Homebrew/command-not-found/handler.sh"
+if [ -f "$HOMEBREW_COMMAND_NOT_FOUND_HANDLER" ]; then
+  source "$HOMEBREW_COMMAND_NOT_FOUND_HANDLER";
+fi
 
-# Uncomment the following line to disable bi-weekly auto-update checks.
-# DISABLE_AUTO_UPDATE="true"
+plugins=()
+plugins+=(git)
+plugins+=(conda-zsh-completion)
+#plugins+=(command-not-found)
+plugins+=(you-should-use)
+#plugins+=(zsh-autocomplete)
+plugins+=(autoupdate)
+plugins+=(ssh-agent)
+plugins+=(z)
+plugins+=(extract)
+plugins+=(fast-syntax-highlighting)
+plugins+=(web-search)
+# plugins+=(autoenv)
+# plugins+=(zsh-syntax-highlighting)
 
-# Uncomment the following line to automatically update without prompting.
-# DISABLE_UPDATE_PROMPT="true"
-
-# Uncomment the following line to change how often to auto-update (in days).
-# export UPDATE_ZSH_DAYS=13
-
-# Uncomment the following line if pasting URLs and other text is messed up.
-# DISABLE_MAGIC_FUNCTIONS=true
-
-# Uncomment the following line to disable colors in ls.
-# DISABLE_LS_COLORS="true"
-
-# Uncomment the following line to disable auto-setting terminal title.
-# DISABLE_AUTO_TITLE="true"
-
-# Uncomment the following line to enable command auto-correction.
-# ENABLE_CORRECTION="true"
-
-# Uncomment the following line to display red dots whilst waiting for completion.
-# COMPLETION_WAITING_DOTS="true"
-
-# Uncomment the following line if you want to disable marking untracked files
-# under VCS as dirty. This makes repository status check for large repositories
-# much, much faster.
-# DISABLE_UNTRACKED_FILES_DIRTY="true"
-
-# Uncomment the following line if you want to change the command execution time
-# stamp shown in the history command output.
-# You can set one of the optional three formats:
-# "mm/dd/yyyy"|"dd.mm.yyyy"|"yyyy-mm-dd"
-# or set a custom format using the strftime function format specifications,
-# see 'man strftime' for details.
-# HIST_STAMPS="mm/dd/yyyy"
-
-# Would you like to use another custom folder than $ZSH/custom?
-# ZSH_CUSTOM=/path/to/new-custom-folder
-
-# Which plugins would you like to load?
-# Standard plugins can be found in ~/.oh-my-zsh/plugins/*
-# Custom plugins may be added to ~/.oh-my-zsh/custom/plugins/
-# Example format: plugins=(rails git textmate ruby lighthouse)
-# Add wisely, as too many plugins slow down shell startup.
-
-plugins=(ssh-agent command-not-found z.lua gradle-completion zsh-syntax-highlighting history-substring-search)
-plugins+=(zsh-autosuggestions)
+export ZSH_CUSTOM_AUTOUPDATE_QUIET=true
 
 source $ZSH/oh-my-zsh.sh
 
-if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
-  source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
-fi
+function omz_termsupport_precmd {
+  [[ "${DISABLE_AUTO_TITLE:-}" != true ]] || return
+  title "$ZSH_THEME_TERM_TAB_TITLE_IDLE [$USER@$(hostname -s)]" "$ZSH_THEME_TERM_TAB_TITLE_IDLE [$USER@$(hostname -s)]"
+}
 
-# User configuration
+function omz_termsupport_preexec {
+  [[ "${DISABLE_AUTO_TITLE:-}" != true ]] || return
 
-# export MANPATH="/usr/local/man:$MANPATH"
+  emulate -L zsh
+  setopt extended_glob
 
-# You may need to manually set your language environment
-# export LANG=en_US.UTF-8
+  # split command into array of arguments
+  local -a cmdargs
+  cmdargs=("${(z)2}")
+  # if running fg, extract the command from the job description
+  if [[ "${cmdargs[1]}" = fg ]]; then
+    # get the job id from the first argument passed to the fg command
+    local job_id jobspec="${cmdargs[2]#%}"
+    # logic based on jobs arguments:
+    # http://zsh.sourceforge.net/Doc/Release/Jobs-_0026-Signals.html#Jobs
+    # https://www.zsh.org/mla/users/2007/msg00704.html
+    case "$jobspec" in
+      <->) # %number argument:
+        # use the same <number> passed as an argument
+        job_id=${jobspec} ;;
+      ""|%|+) # empty, %% or %+ argument:
+        # use the current job, which appears with a + in $jobstates:
+        # suspended:+:5071=suspended (tty output)
+        job_id=${(k)jobstates[(r)*:+:*]} ;;
+      -) # %- argument:
+        # use the previous job, which appears with a - in $jobstates:
+        # suspended:-:6493=suspended (signal)
+        job_id=${(k)jobstates[(r)*:-:*]} ;;
+      [?]*) # %?string argument:
+        # use $jobtexts to match for a job whose command *contains* <string>
+        job_id=${(k)jobtexts[(r)*${(Q)jobspec}*]} ;;
+      *) # %string argument:
+        # use $jobtexts to match for a job whose command *starts with* <string>
+        job_id=${(k)jobtexts[(r)${(Q)jobspec}*]} ;;
+    esac
 
-# Preferred editor for local and remote sessions
-# if [[ -n $SSH_CONNECTION ]]; then
-#   export EDITOR='vim'
-# else
-#   export EDITOR='mvim'
-# fi
+    # override preexec function arguments with job command
+    if [[ -n "${jobtexts[$job_id]}" ]]; then
+      1="${jobtexts[$job_id]}"
+      2="${jobtexts[$job_id]}"
+    fi
+  fi
 
-# Compilation flags
-# export ARCHFLAGS="-arch x86_64"
+  # cmd name only, or if this is sudo or ssh, the next cmd
+  local CMD="${1[(wr)^(*=*|sudo|ssh|mosh|rake|-*)]:gs/%/%%}"
+  local LINE="${2:gs/%/%%}"
 
-# Set personal aliases, overriding those provided by oh-my-zsh libs,
-# plugins, and themes. Aliases can be placed here, though oh-my-zsh
-# users are encouraged to define aliases within the ZSH_CUSTOM folder.
-# For a full list of active aliases, run `alias`.
-#
-# Example aliases
-# alias zshconfig="mate ~/.zshrc"
-# alias ohmyzsh="mate ~/.oh-my-zsh"
+  title "%100>...>${LINE} [$USER@$(hostname -s)]%<<" "$CMD [$USER@$(hostname -s)]"
+}
+
+#bindkey '\t' menu-select "$terminfo[kcbt]" menu-select
+#bindkey -M menuselect '\t' menu-complete "$terminfo[kcbt]" reverse-menu-complete
+#zstyle ':autocomplete:*complete*:*' insert-unambiguous yes
 
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
 
-eval `dircolors ~/.dircolors/dircolors.ansi-dark`
-
-ZSH_AUTOSUGGEST_STRATEGY=(match_prev_cmd completion history)
-ZSH_AUTOSUGGEST_USE_ASYNC=
-ZSH_AUTOSUGGEST_MANUAL_REBIND=
-
 umask 0022
 
-alias ll='exa -l --icons --git --time-style iso'
+alias ll='eza -l --icons auto --git --time-style iso'
 alias lla='ll -a'
-alias ls='exa --icons'
-alias la='exa -a --icons'
-alias l='exa --git-ignore --icons'
+alias ls='eza --icons auto'
+alias la='eza -a --icons auto'
+alias l='eza --git-ignore --icons auto'
 
-export aliyun='47.99.133.54'
-export huaweiyun='121.36.96.70'
+# eval `dircolors ~/.dircolors/dircolors.ansi-dark`
 
-export http_proxy=localhost:7890
-export https_proxy=localhost:7890
-export ftp_proxy=localhost:7890
+set_proxy() {
+    HOST=localhost
+    export http_proxy=http://$HOST:7890
+    export https_proxy=http://$HOST:7890
+    export ftp_proxy=$HOST:7890
+    export no_proxy=login.csail.mit.edu,202.120.39.121
+}
 
-source ~/.pypy3/bin/activate
-export PATH=$PATH:/opt/riscv/bin:/opt/ravel/bin:$HOME/.llvm/bin:$HOME/Rogue-Mx/build/install/Rogue-Mx/bin
+# zsh $ZSH_CUSTOM/plugins/zsh-autocomplete/zsh-autocomplete.plugin.zsh
+
+export ANDROID_HOME=/Users/$USER/Library/Android/sdk
+export PATH=${PATH}:$ANDROID_HOME/tools/bin:$ANDROID_HOME/platform-tools
+#export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-18.0.1.1.jdk/Contents/Home
+export PATH=${PATH}:/Library/TeX/texbin
+
+source ~/.iterm2_shell_integration.zsh
+
+source ~/venv-python3.13/bin/activate  # commented out by conda initialize
+
+alias matlab='/Applications/MATLAB_R2021b.app/bin/matlab -nodesktop'
+
+bindkey "^[^[[C" forward-word
+bindkey "^[[1;3C" forward-word
+bindkey "^[^[[D" backward-word
+bindkey "^[[1;3D" backward-word
+bindkey "^[[H" beginning-of-line
+bindkey "^[[F" end-of-line
